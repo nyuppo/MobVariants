@@ -1,21 +1,23 @@
 package com.github.nyuppo.config;
 
+import net.minecraft.world.entity.EntityTypes;
 import com.github.nyuppo.MoreMobVariants;
 import com.github.nyuppo.util.BreedingResultData;
 import com.github.nyuppo.util.VariantBag;
 import com.github.nyuppo.variant.*;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.passive.PassiveEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.registry.tag.BiomeTags;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.random.CheckedRandom;
-import net.minecraft.world.biome.Biome;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BiomeTags;
+import com.github.nyuppo.util.VariantHolder;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.levelgen.LegacyRandomSource;
 
 public class Variants {
     private static HashMap<EntityType<?>, ArrayList<MobVariant>> variants;
@@ -73,8 +75,8 @@ public class Variants {
             }
         }
 
-        if (mob == EntityType.CAT) {
-            return new MobVariant(Identifier.of("tabby"), 1);
+        if (mob == EntityTypes.CAT) {
+            return new MobVariant(Identifier.parse("tabby"), 1);
         }
 
         return new MobVariant(MoreMobVariants.id("default"), 1);
@@ -147,7 +149,7 @@ public class Variants {
     }
 
     public static EntityType<?> getMob(String mobId) {
-        Optional<EntityType<?>> entityType = EntityType.get(mobId);
+        Optional<EntityType<?>> entityType = Optional.ofNullable(Identifier.tryParse(mobId)).flatMap(BuiltInRegistries.ENTITY_TYPE::getOptional);
         if (entityType.isPresent()) {
             return entityType.get();
         }
@@ -155,7 +157,7 @@ public class Variants {
         throw new IllegalArgumentException("Unknown mob identifier: " + mobId);
     }
 
-    public static MobVariant getRandomVariant(EntityType<?> mob, long randomSeed, @Nullable RegistryEntry<Biome> spawnBiome, @Nullable BreedingResultData breedingResultData, @Nullable Float moonSize) {
+    public static MobVariant getRandomVariant(EntityType<?> mob, long randomSeed, @Nullable Holder<Biome> spawnBiome, @Nullable BreedingResultData breedingResultData, @Nullable Float moonSize) {
         ArrayList<MobVariant> variants = getVariants(mob);
         if (variants.isEmpty()) {
             return getDefaultVariant(mob);
@@ -163,7 +165,7 @@ public class Variants {
 
         // Split the random to ensure no off-thread access of ThreadLocalRandom occurs
         // This fixes issues with Distant Horizons and C2ME
-        var random = new CheckedRandom(randomSeed);
+        var random = new LegacyRandomSource(randomSeed);
         // Handle modifiers
         Iterator<MobVariant> i = variants.iterator();
         MobVariant variant;
@@ -246,23 +248,16 @@ public class Variants {
         return null;
     }
 
-    public static MobVariant getChildVariant(EntityType<?> mob, ServerWorld world, PassiveEntity parent1, PassiveEntity parent2) {
+    public static MobVariant getChildVariant(EntityType<?> mob, ServerLevel world, Mob parent1, Mob parent2) {
         // Collect data about parents
-        NbtCompound parent1Nbt = new NbtCompound();
-        parent1.writeNbt(parent1Nbt);
-        NbtCompound parent2Nbt = new NbtCompound();
-        parent2.writeNbt(parent2Nbt);
+        MobVariant parent1Variant = getSavedVariant(mob, ((VariantHolder) parent1).moremobvariants$getVariantId());
+        MobVariant parent2Variant = getSavedVariant(mob, ((VariantHolder) parent2).moremobvariants$getVariantId());
 
-        if (parent1Nbt.contains(MoreMobVariants.NBT_KEY) && parent2Nbt.contains(MoreMobVariants.NBT_KEY)) {
-            String[] parent1VariantId = parent1Nbt.getString(MoreMobVariants.NBT_KEY).split(":");
-            MobVariant parent1Variant = Variants.getVariant(mob, Identifier.of(parent1VariantId[0], parent1VariantId[1]));
-            String[] parent2VariantId = parent2Nbt.getString(MoreMobVariants.NBT_KEY).split(":");
-            MobVariant parent2Variant = Variants.getVariant(mob, Identifier.of(parent2VariantId[0], parent2VariantId[1]));
+        return Variants.getRandomVariant(mob, world.getRandom().nextLong(), world.getBiome(parent1.blockPosition()), new BreedingResultData(parent1Variant, parent2Variant), null);
+    }
 
-            return Variants.getRandomVariant(mob, world.getRandom().nextLong(), world.getBiome(parent1.getBlockPos()), new BreedingResultData(parent1Variant, parent2Variant), null);
-        } else {
-            return Variants.getRandomVariant(mob, world.getRandom().nextLong(), world.getBiome(parent1.getBlockPos()), null, null);
-        }
+    private static MobVariant getSavedVariant(EntityType<?> mob, String variantId) {
+        return variantId.isEmpty() ? getDefaultVariant(mob) : getVariant(mob, Identifier.parse(variantId));
     }
 
     public static String[] splitVariant(String namespacedVariant) {
@@ -280,32 +275,32 @@ public class Variants {
     static {
         variants = new HashMap<EntityType<?>, ArrayList<MobVariant>>();
         nametagOverrides = new HashMap<EntityType<?>, ArrayList<MobVariant>>();
-        nametagOverrides.put(EntityType.SHEEP, new ArrayList<>(List.of(
+        nametagOverrides.put(EntityTypes.SHEEP, new ArrayList<>(List.of(
                 new MobVariant(MoreMobVariants.id("rainbow"), 0)
                         .addModifier(new CustomWoolModifier())
                         .addModifier(new NametagOverrideModifier("rainbow"))
         )));
 
         defaultVariants = new HashMap<EntityType<?>, ArrayList<MobVariant>>();
-        defaultVariants.put(EntityType.CAT, new ArrayList<>(List.of(
-                new MobVariant(Identifier.ofVanilla("all_black"), 1)
+        defaultVariants.put(EntityTypes.CAT, new ArrayList<>(List.of(
+                new MobVariant(Identifier.withDefaultNamespace("all_black"), 1)
                         .addModifier(new MoonPhaseModifier(0.9f)),
-                new MobVariant(Identifier.ofVanilla("black"), 1),
-                new MobVariant(Identifier.ofVanilla("british_shorthair"), 1),
-                new MobVariant(Identifier.ofVanilla("calico"), 1),
-                new MobVariant(Identifier.ofVanilla("jellie"), 1),
-                new MobVariant(Identifier.ofVanilla("persian"), 1),
-                new MobVariant(Identifier.ofVanilla("ragdoll"), 1),
-                new MobVariant(Identifier.ofVanilla("red"), 1),
-                new MobVariant(Identifier.ofVanilla("siamese"), 1),
-                new MobVariant(Identifier.ofVanilla("tabby"), 1),
-                new MobVariant(Identifier.ofVanilla("white"), 1),
+                new MobVariant(Identifier.withDefaultNamespace("black"), 1),
+                new MobVariant(Identifier.withDefaultNamespace("british_shorthair"), 1),
+                new MobVariant(Identifier.withDefaultNamespace("calico"), 1),
+                new MobVariant(Identifier.withDefaultNamespace("jellie"), 1),
+                new MobVariant(Identifier.withDefaultNamespace("persian"), 1),
+                new MobVariant(Identifier.withDefaultNamespace("ragdoll"), 1),
+                new MobVariant(Identifier.withDefaultNamespace("red"), 1),
+                new MobVariant(Identifier.withDefaultNamespace("siamese"), 1),
+                new MobVariant(Identifier.withDefaultNamespace("tabby"), 1),
+                new MobVariant(Identifier.withDefaultNamespace("white"), 1),
                 new MobVariant(MoreMobVariants.id("doug"), 1),
                 new MobVariant(MoreMobVariants.id("gray_tabby"), 1),
                 new MobVariant(MoreMobVariants.id("handsome"), 1),
                 new MobVariant(MoreMobVariants.id("tortoiseshell"), 1)
         )));
-        defaultVariants.put(EntityType.CHICKEN, new ArrayList<>(List.of(
+        defaultVariants.put(EntityTypes.CHICKEN, new ArrayList<>(List.of(
                 new MobVariant(MoreMobVariants.id("midnight"), 1),
                 new MobVariant(MoreMobVariants.id("amber"), 2),
                 new MobVariant(MoreMobVariants.id("gold_crested"), 2),
@@ -319,7 +314,7 @@ public class Variants {
                         .addModifier(new DiscardableModifier(0.75d)),
                 new MobVariant(MoreMobVariants.id("default"), 3)
         )));
-        defaultVariants.put(EntityType.COW, new ArrayList<>(List.of(
+        defaultVariants.put(EntityTypes.COW, new ArrayList<>(List.of(
                 new MobVariant(MoreMobVariants.id("umbra"), 1),
                 new MobVariant(MoreMobVariants.id("ashen"), 2),
                 new MobVariant(MoreMobVariants.id("cookie"), 2),
@@ -336,7 +331,7 @@ public class Variants {
                         .addModifier(new DiscardableModifier(0.8)),
                 new MobVariant(MoreMobVariants.id("default"), 3)
         )));
-        defaultVariants.put(EntityType.PIG, new ArrayList<>(List.of(
+        defaultVariants.put(EntityTypes.PIG, new ArrayList<>(List.of(
                 new MobVariant(MoreMobVariants.id("mottled"), 1),
                 new MobVariant(MoreMobVariants.id("piebald"), 1),
                 new MobVariant(MoreMobVariants.id("pink_footed"), 1),
@@ -344,7 +339,7 @@ public class Variants {
                 new MobVariant(MoreMobVariants.id("spotted"), 1),
                 new MobVariant(MoreMobVariants.id("default"), 2)
         )));
-        defaultVariants.put(EntityType.SHEEP, new ArrayList<>(List.of(
+        defaultVariants.put(EntityTypes.SHEEP, new ArrayList<>(List.of(
                 new MobVariant(MoreMobVariants.id("fuzzy"), 2)
                         .addModifier(new CustomWoolModifier())
                         .addModifier(new ShearedWoolColorModifier()),
@@ -363,7 +358,7 @@ public class Variants {
                 new MobVariant(MoreMobVariants.id("default"), 4)
                         .addModifier(new ShearedWoolColorModifier())
         )));
-        defaultVariants.put(EntityType.SKELETON, new ArrayList<>(List.of(
+        defaultVariants.put(EntityTypes.SKELETON, new ArrayList<>(List.of(
                 new MobVariant(MoreMobVariants.id("dungeons"), 3),
                 new MobVariant(MoreMobVariants.id("weathered"), 2),
                 new MobVariant(MoreMobVariants.id("sandy"), 1),
@@ -374,7 +369,7 @@ public class Variants {
                         .addModifier(new CustomVariantNameModifier("sandy")),
                 new MobVariant(MoreMobVariants.id("default"), 4)
         )));
-        defaultVariants.put(EntityType.SPIDER, new ArrayList<>(List.of(
+        defaultVariants.put(EntityTypes.SPIDER, new ArrayList<>(List.of(
                 new MobVariant(MoreMobVariants.id("bone"), 1)
                         .addModifier(new ShinyModifier())
                         .addModifier(new DiscardableModifier(0.8))
@@ -385,7 +380,7 @@ public class Variants {
                 new MobVariant(MoreMobVariants.id("black_widow"), 1),
                 new MobVariant(MoreMobVariants.id("default"), 5)
         )));
-        defaultVariants.put(EntityType.WOLF, new ArrayList<>(List.of(
+        defaultVariants.put(EntityTypes.WOLF, new ArrayList<>(List.of(
                 new MobVariant(MoreMobVariants.id("pale"), 1)
                         .addModifier(new SpawnableBiomesModifier(MoreMobVariants.SPAWN_PALE_WOLF)),
                 new MobVariant(MoreMobVariants.id("rusty"), 1)
@@ -454,7 +449,7 @@ public class Variants {
                                 MoreMobVariants.id("jupiter"),
                                 0.5))
          */
-        defaultVariants.put(EntityType.ZOMBIE, new ArrayList<>(List.of(
+        defaultVariants.put(EntityTypes.ZOMBIE, new ArrayList<>(List.of(
                 new MobVariant(MoreMobVariants.id("alex"), 2),
                 new MobVariant(MoreMobVariants.id("ari"), 1),
                 new MobVariant(MoreMobVariants.id("efe"), 1),

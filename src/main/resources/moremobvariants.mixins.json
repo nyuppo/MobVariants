@@ -2,7 +2,7 @@
   "required": true,
   "minVersion": "0.8",
   "package": "com.github.nyuppo.mixin",
-  "compatibilityLevel": "JAVA_17",
+  "compatibilityLevel": "JAVA_25",
   "mixins": [
     "MobEntityVariantsMixin",
     "CatVariantsMixin",
@@ -17,6 +17,7 @@
     "ZombieVariantsMixin"
   ],
   "client": [
+    "LivingEntityRendererMixin",
     "CatRendererMixin",
     "CatFluffMixin",
     "ChickenRendererMixin",
@@ -29,8 +30,7 @@
     "ZombieRendererMixin",
     "PigFlowerMixin",
     "SheepWoolFeatureMixin",
-    "CustomEyesFeatureMixin",
-    "QuadrupedEntityModelPartAccessor"
+    "CustomEyesFeatureMixin"
   ],
   "injectors": {
     "defaultRequire": 1

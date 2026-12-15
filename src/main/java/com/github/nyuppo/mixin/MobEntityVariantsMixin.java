@@ -1,11 +1,13 @@
 package com.github.nyuppo.mixin;
 
-import net.minecraft.entity.EntityData;
-import net.minecraft.entity.SpawnReason;
-import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.world.LocalDifficulty;
-import net.minecraft.world.ServerWorldAccess;
+import com.github.nyuppo.util.VariantHolder;
+import net.minecraft.world.DifficultyInstance;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.SpawnGroupData;
+import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -13,37 +15,53 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(MobEntity.class)
-public abstract class MobEntityVariantsMixin {
-    @Inject(
-            method = "writeCustomDataToNbt",
-            at = @At("RETURN")
-    )
-    protected void onWriteCustomDataToNbt(NbtCompound nbt, CallbackInfo ci) {
+/**
+ * Stores the variant on every mob and forwards the save, load, spawn and tick hooks to plain methods that the
+ * per-mob mixins override.
+ */
+@Mixin(Mob.class)
+public abstract class MobEntityVariantsMixin implements VariantHolder {
+    protected String moremobvariants$variantId = "";
 
+    @Override
+    public String moremobvariants$getVariantId() {
+        return this.moremobvariants$variantId;
     }
 
-    @Inject(
-            method = "readCustomDataFromNbt",
-            at = @At("RETURN")
-    )
-    protected void onReadCustomDataFromNbt(NbtCompound nbt, CallbackInfo ci) {
-
+    @Override
+    public void moremobvariants$setVariantId(String variantId) {
+        this.moremobvariants$variantId = variantId;
     }
 
-    @Inject(
-            method = "initialize(Lnet/minecraft/world/ServerWorldAccess;Lnet/minecraft/world/LocalDifficulty;Lnet/minecraft/entity/SpawnReason;Lnet/minecraft/entity/EntityData;)Lnet/minecraft/entity/EntityData;",
-            at = @At("RETURN")
-    )
-    protected void onInitialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason, @Nullable EntityData entityData, CallbackInfoReturnable<EntityData> ci) {
-
+    @Inject(method = "addAdditionalSaveData", at = @At("RETURN"))
+    private void moremobvariants$onSave(ValueOutput output, CallbackInfo ci) {
+        this.moremobvariants$writeVariantData(output);
     }
 
-    @Inject(
-            method = "tick",
-            at = @At("RETURN")
-    )
-    protected void onTick(CallbackInfo ci) {
+    @Inject(method = "readAdditionalSaveData", at = @At("RETURN"))
+    private void moremobvariants$onLoad(ValueInput input, CallbackInfo ci) {
+        this.moremobvariants$readVariantData(input);
+    }
 
+    @Inject(method = "finalizeSpawn", at = @At("RETURN"))
+    private void moremobvariants$onFinalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, EntitySpawnReason spawnReason, @Nullable SpawnGroupData groupData, CallbackInfoReturnable<SpawnGroupData> cir) {
+        this.moremobvariants$initVariant(level);
+    }
+
+    @Inject(method = "tick", at = @At("RETURN"))
+    private void moremobvariants$onTick(CallbackInfo ci) {
+        this.moremobvariants$tickVariant();
+    }
+
+    public void moremobvariants$writeVariantData(ValueOutput output) {
+    }
+
+    public void moremobvariants$readVariantData(ValueInput input) {
+    }
+
+    public void moremobvariants$initVariant(ServerLevelAccessor level) {
+    }
+
+    public void moremobvariants$tickVariant() {
     }
 }
