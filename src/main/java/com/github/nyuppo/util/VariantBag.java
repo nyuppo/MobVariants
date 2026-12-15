@@ -2,11 +2,10 @@ package com.github.nyuppo.util;
 
 import com.github.nyuppo.config.Variants;
 import com.github.nyuppo.variant.MobVariant;
-import net.minecraft.entity.EntityType;
-import net.minecraft.util.math.random.Random;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.EntityType;
 
 public class VariantBag {
     private class Entry {
@@ -33,7 +32,7 @@ public class VariantBag {
         entries.add(e);
     }
 
-    public MobVariant getRandomEntry(Random random) {
+    public MobVariant getRandomEntry(RandomSource random) {
         double r = random.nextDouble() * accumulatedWeight;
 
         for (Entry entry : entries) {

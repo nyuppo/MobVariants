@@ -1,43 +1,35 @@
 package com.github.nyuppo.client.render.entity.feature;
 
 import com.github.nyuppo.MoreMobVariants;
+import com.github.nyuppo.client.render.MMVRenderData;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.model.Model;
-import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.feature.FeatureRenderer;
-import net.minecraft.client.render.entity.feature.FeatureRendererContext;
-import net.minecraft.client.render.entity.model.PigEntityModel;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.passive.PigEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.model.animal.pig.PigModel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.RenderLayerParent;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.entity.state.PigRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.animal.pig.PigVariant;
 
 @Environment(EnvType.CLIENT)
-public class PigMudFeatureRenderer<T extends PigEntity, M extends PigEntityModel<T>> extends FeatureRenderer<T, M> {
-    private static final RenderLayer MUD_SKIN = RenderLayer.getEntityTranslucent(Identifier.of(MoreMobVariants.MOD_ID, "textures/entity/pig/mud/mud_overlay.png"));
+public class PigMudFeatureRenderer extends RenderLayer<PigRenderState, PigModel> {
+    private static final RenderType MUD_SKIN = RenderTypes.entityTranslucent(Identifier.fromNamespaceAndPath(MoreMobVariants.MOD_ID, "textures/entity/pig/mud/mud_overlay.png"));
 
-    public PigMudFeatureRenderer(FeatureRendererContext<T, M> featureRendererContext) {
-        super(featureRendererContext);
+    public PigMudFeatureRenderer(RenderLayerParent<PigRenderState, PigModel> renderer) {
+        super(renderer);
     }
 
     @Override
-    public void render(MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, T entity, float limbAngle, float limbDistance, float tickDelta, float animationProgress, float headYaw, float headPitch) {
-        NbtCompound nbt = new NbtCompound();
-        entity.writeCustomDataToNbt(nbt);
-
-        if (nbt.contains(MoreMobVariants.MUDDY_NBT_KEY)) {
-            if (nbt.getBoolean(MoreMobVariants.MUDDY_NBT_KEY)) {
-                VertexConsumer vertexConsumer = vertexConsumers.getBuffer(this.getMudTexture());
-                ((Model)this.getContextModel()).render(matrices, vertexConsumer, 0xF00000, OverlayTexture.DEFAULT_UV, 0xFFFFFFFF);
-            }
+    public void submit(PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int lightCoords, PigRenderState state, float yRot, float xRot) {
+        MMVRenderData data = MMVRenderData.get(state);
+        // The mud overlay is drawn for the adult temperate pig model
+        if (data != null && data.muddy() && !state.isBaby && !state.isInvisible && state.variant != null && state.variant.modelAndTexture().model() == PigVariant.ModelType.NORMAL) {
+            submitNodeCollector.order(1).submitModel(this.getParentModel(), state, poseStack, MUD_SKIN, lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
         }
-    }
-
-    private RenderLayer getMudTexture() {
-        return MUD_SKIN;
     }
 }

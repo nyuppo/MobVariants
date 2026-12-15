@@ -1,24 +1,32 @@
 package com.github.nyuppo.mixin;
 
-import net.minecraft.client.model.*;
-import net.minecraft.client.render.entity.model.EntityModelPartNames;
-import net.minecraft.client.render.entity.model.PigEntityModel;
+import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.client.model.animal.pig.PigModel;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeDeformation;
+import net.minecraft.client.model.geom.builders.CubeListBuilder;
+import net.minecraft.client.model.geom.builders.MeshDefinition;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 
-@Mixin(PigEntityModel.class)
+@Mixin(PigModel.class)
 public class PigFlowerMixin {
-    @Inject(method = "getTexturedModelData", at = @At("RETURN"), locals = LocalCapture.CAPTURE_FAILEXCEPTION)
-    private static void onGetTexturedModelData(Dilation dilation, CallbackInfoReturnable<TexturedModelData> ci, ModelData modelData, ModelPartData modelPartData) {
-        modelPartData.addChild(EntityModelPartNames.HEAD,
-                ModelPartBuilder.create()
-                        .uv(0, 0).cuboid(-4.0f, -4.0f, -8.0f, 8.0f, 8.0f, 8.0f, dilation)
-                        .uv(16, 16).cuboid(-2.0f, 0.0f, -9.0f, 4.0f, 3.0f, 1.0f, dilation)
-                        .uv(28, 3).cuboid(-1.0f, -5.0f, -7.0f, 4.0f, 1.0f, 4.0f, dilation)
-                        .uv(44, 2).cuboid(0.0f, -11.0f, -5.0f,4, 6, 0, dilation),
-                ModelTransform.pivot(0.0f, 12.0f, -6.0f));
+    // Adds the flower that flowery pig textures draw on. Only the plain pig layer gets it, not the saddle or cold pig.
+    @ModifyArg(
+            method = "createBodyLayer",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/geom/builders/LayerDefinition;create(Lnet/minecraft/client/model/geom/builders/MeshDefinition;II)Lnet/minecraft/client/model/geom/builders/LayerDefinition;")
+    )
+    private static MeshDefinition onGetTexturedModelData(MeshDefinition mesh, @Local(argsOnly = true) CubeDeformation g) {
+        if (g == CubeDeformation.NONE) {
+            mesh.getRoot().addOrReplaceChild("head",
+                    CubeListBuilder.create()
+                            .texOffs(0, 0).addBox(-4.0F, -4.0F, -8.0F, 8.0F, 8.0F, 8.0F, g)
+                            .texOffs(16, 16).addBox(-2.0F, 0.0F, -9.0F, 4.0F, 3.0F, 1.0F, g)
+                            .texOffs(28, 3).addBox(-1.0F, -5.0F, -7.0F, 4.0F, 1.0F, 4.0F, g)
+                            .texOffs(44, 2).addBox(0.0F, -11.0F, -5.0F, 4, 6, 0, g),
+                    PartPose.offset(0.0F, 12.0F, -6.0F));
+        }
+        return mesh;
     }
 }

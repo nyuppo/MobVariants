@@ -2,107 +2,84 @@ package com.github.nyuppo.mixin;
 
 import com.github.nyuppo.MoreMobVariants;
 import com.github.nyuppo.config.SheepHornSettings;
-import com.github.nyuppo.config.Variants;
-import com.github.nyuppo.networking.ServerRespondVariantPayload;
-import com.github.nyuppo.variant.MobVariant;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityData;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.SpawnReason;
-import net.minecraft.entity.passive.PassiveEntity;
-import net.minecraft.entity.passive.SheepEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.Identifier;
-import net.minecraft.world.LocalDifficulty;
-import net.minecraft.world.ServerWorldAccess;
-import org.jetbrains.annotations.Nullable;
+import com.github.nyuppo.util.VariantData;
+import com.github.nyuppo.util.VariantHolder;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.AgeableMob;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(SheepEntity.class)
+@Mixin(Sheep.class)
 public abstract class SheepVariantsMixin extends MobEntityVariantsMixin {
-    private MobVariant variant = Variants.getDefaultVariant(EntityType.SHEEP);
+    @Unique
     private String hornColour = "";
 
     @Override
-    protected void onWriteCustomDataToNbt(NbtCompound nbt, CallbackInfo ci) {
-        nbt.putString(MoreMobVariants.NBT_KEY, variant.getIdentifier().toString());
-        nbt.putString(MoreMobVariants.SHEEP_HORN_COLOUR_NBT_KEY, hornColour);
+    public String moremobvariants$getHornColour() {
+        return this.hornColour;
     }
 
     @Override
-    protected void onReadCustomDataFromNbt(NbtCompound nbt, CallbackInfo ci) {
-        if (!nbt.getString(MoreMobVariants.NBT_KEY).isEmpty()) {
-            if (nbt.getString(MoreMobVariants.NBT_KEY).contains(":")) {
-                variant = Variants.getVariant(EntityType.SHEEP, Identifier.of(nbt.getString(MoreMobVariants.NBT_KEY)));
-            } else {
-                variant = Variants.getVariant(EntityType.SHEEP, MoreMobVariants.id(nbt.getString(MoreMobVariants.NBT_KEY)));
-            }
-        } else {
-            variant = Variants.getRandomVariant(EntityType.SHEEP, ((SheepEntity)(Object)this).getRandom().nextLong(), ((SheepEntity)(Object)this).getWorld().getBiome(((SheepEntity)(Object)this).getBlockPos()), null, ((SheepEntity)(Object)this).getWorld().getMoonSize());
-        }
-        hornColour = nbt.getString(MoreMobVariants.SHEEP_HORN_COLOUR_NBT_KEY);
+    public void moremobvariants$setHornColour(String colour) {
+        this.hornColour = colour;
+    }
+
+    @Override
+    public void moremobvariants$writeVariantData(ValueOutput output) {
+        VariantData.write(EntityTypes.SHEEP, (Sheep) (Object) this, output);
+        output.putString(MoreMobVariants.SHEEP_HORN_COLOUR_NBT_KEY, this.hornColour);
+    }
+
+    @Override
+    public void moremobvariants$readVariantData(ValueInput input) {
+        VariantData.read(EntityTypes.SHEEP, (Sheep) (Object) this, input);
+        this.hornColour = input.getStringOr(MoreMobVariants.SHEEP_HORN_COLOUR_NBT_KEY, "");
 
         // Update all players in the event that this is from modifying entity data with a command
-        // This should be fine since the packet is so small anyways
-        MinecraftServer server = ((Entity)(Object)this).getServer();
-        if (server != null) {
-            server.getPlayerManager().getPlayerList().forEach((player) -> {
-                ServerPlayNetworking.send(player, new ServerRespondVariantPayload(((Entity)(Object)this).getId(), variant.getIdentifier().toString(), false, 0, hornColour));
-            });
-        }
+        VariantData.broadcast((Sheep) (Object) this);
     }
 
     @Override
-    protected void onInitialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason, @Nullable EntityData entityData, CallbackInfoReturnable<EntityData> ci) {
-        variant = Variants.getRandomVariant(EntityType.SHEEP, ((SheepEntity)(Object)this).getRandom().nextLong(), world.getBiome(((SheepEntity)(Object)this).getBlockPos()), null, world.getMoonSize());
+    public void moremobvariants$initVariant(ServerLevelAccessor level) {
+        Sheep sheep = (Sheep) (Object) this;
+        this.moremobvariants$variantId = VariantData.randomVariant(EntityTypes.SHEEP, sheep, level);
 
-        SheepHornSettings.SheepHornColour colour = SheepHornSettings.getRandomSheepHornColour(((SheepEntity)(Object)this).getRandom(), world.getBiome(((SheepEntity)(Object)this).getBlockPos()));
+        SheepHornSettings.SheepHornColour colour = SheepHornSettings.getRandomSheepHornColour(sheep.getRandom(), level.getBiome(sheep.blockPosition()));
         if (colour != null) {
-            hornColour = colour.getId();
+            this.hornColour = colour.getId();
         }
     }
 
-    @Inject(
-            method = "createChild(Lnet/minecraft/server/world/ServerWorld;Lnet/minecraft/entity/passive/PassiveEntity;)Lnet/minecraft/entity/passive/SheepEntity;",
-            at = @At("RETURN")
-    )
-    private void onCreateChild(ServerWorld world, PassiveEntity entity, CallbackInfoReturnable<SheepEntity> ci) {
-        SheepEntity child = ci.getReturnValue();
+    @Inject(method = "getBreedOffspring(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/AgeableMob;)Lnet/minecraft/world/entity/animal/sheep/Sheep;", at = @At("RETURN"))
+    private void onCreateChild(ServerLevel level, AgeableMob partner, CallbackInfoReturnable<Sheep> cir) {
+        Sheep child = cir.getReturnValue();
+        if (child == null) {
+            return;
+        }
 
-        MobVariant variant = Variants.getChildVariant(EntityType.SHEEP, world, ((SheepEntity)(Object)this), entity);
+        VariantData.breed(EntityTypes.SHEEP, level, (Sheep) (Object) this, partner, child);
 
         // Determine horn colour
-        NbtCompound nbtParent1 = new NbtCompound();
-        ((SheepEntity)(Object)this).writeCustomDataToNbt(nbtParent1);
-        NbtCompound nbtParent2 = new NbtCompound();
-        entity.writeCustomDataToNbt(nbtParent2);
+        String parent1Colour = this.hornColour;
+        String parent2Colour = ((VariantHolder) partner).moremobvariants$getHornColour();
 
         String colour = "";
-        if (nbtParent1.contains(MoreMobVariants.SHEEP_HORN_COLOUR_NBT_KEY)
-                && !nbtParent1.getString(MoreMobVariants.SHEEP_HORN_COLOUR_NBT_KEY).isEmpty()
-                && nbtParent2.contains(MoreMobVariants.SHEEP_HORN_COLOUR_NBT_KEY)
-                && !nbtParent2.getString(MoreMobVariants.SHEEP_HORN_COLOUR_NBT_KEY).isEmpty()
-                && entity.getRandom().nextDouble() <= SheepHornSettings.getInheritChance()) {
-            colour = entity.getRandom().nextBoolean() ? nbtParent1.getString(MoreMobVariants.SHEEP_HORN_COLOUR_NBT_KEY) : nbtParent2.getString(MoreMobVariants.SHEEP_HORN_COLOUR_NBT_KEY);
+        if (!parent1Colour.isEmpty() && !parent2Colour.isEmpty() && partner.getRandom().nextDouble() <= SheepHornSettings.getInheritChance()) {
+            colour = partner.getRandom().nextBoolean() ? parent1Colour : parent2Colour;
         } else {
-            SheepHornSettings.SheepHornColour col = SheepHornSettings.getRandomSheepHornColour(entity.getRandom(), world.getBiome(((SheepEntity)(Object)this).getBlockPos()));
+            SheepHornSettings.SheepHornColour col = SheepHornSettings.getRandomSheepHornColour(partner.getRandom(), level.getBiome(((Sheep) (Object) this).blockPosition()));
             if (col != null) {
                 colour = col.getId();
             }
         }
-
-        // Write variant to child's NBT
-        NbtCompound childNbt = new NbtCompound();
-        child.writeNbt(childNbt);
-        childNbt.putString(MoreMobVariants.NBT_KEY, variant.getIdentifier().toString());
-        childNbt.putString(MoreMobVariants.SHEEP_HORN_COLOUR_NBT_KEY, colour);
-        child.readCustomDataFromNbt(childNbt);
+        ((VariantHolder) child).moremobvariants$setHornColour(colour);
     }
 }

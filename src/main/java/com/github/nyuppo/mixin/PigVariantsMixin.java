@@ -2,119 +2,106 @@ package com.github.nyuppo.mixin;
 
 import com.github.nyuppo.MoreMobVariants;
 import com.github.nyuppo.config.VariantSettings;
-import com.github.nyuppo.config.Variants;
-import com.github.nyuppo.networking.ServerRespondVariantPayload;
-import com.github.nyuppo.variant.MobVariant;
-import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityData;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.SpawnReason;
-import net.minecraft.entity.passive.*;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.registry.tag.BiomeTags;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.Identifier;
-import net.minecraft.world.LocalDifficulty;
-import net.minecraft.world.ServerWorldAccess;
-import org.jetbrains.annotations.Nullable;
+import com.github.nyuppo.util.VariantData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BiomeTags;
+import net.minecraft.world.entity.AgeableMob;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.animal.pig.Pig;
+import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(PigEntity.class)
+@Mixin(Pig.class)
 public abstract class PigVariantsMixin extends MobEntityVariantsMixin {
-    private MobVariant variant = Variants.getDefaultVariant(EntityType.COW);
+    @Unique
     private boolean isMuddy = false;
+    @Unique
     private int muddyTimeLeft = -1;
 
     @Override
-    protected void onWriteCustomDataToNbt(NbtCompound nbt, CallbackInfo ci) {
-        nbt.putString(MoreMobVariants.NBT_KEY, variant.getIdentifier().toString());
-        nbt.putBoolean(MoreMobVariants.MUDDY_NBT_KEY, isMuddy);
-        nbt.putInt(MoreMobVariants.MUDDY_TIMEOUT_NBT_KEY, muddyTimeLeft);
+    public boolean moremobvariants$isMuddy() {
+        return this.isMuddy;
     }
 
     @Override
-    protected void onReadCustomDataFromNbt(NbtCompound nbt, CallbackInfo ci) {
-        if (!nbt.getString(MoreMobVariants.NBT_KEY).isEmpty()) {
-            if (nbt.getString(MoreMobVariants.NBT_KEY).contains(":")) {
-                variant = Variants.getVariant(EntityType.PIG, Identifier.of(nbt.getString(MoreMobVariants.NBT_KEY)));
-            } else {
-                variant = Variants.getVariant(EntityType.PIG, MoreMobVariants.id(nbt.getString(MoreMobVariants.NBT_KEY)));
-            }
-        } else {
-            variant = Variants.getRandomVariant(EntityType.PIG, ((PigEntity)(Object)this).getRandom().nextLong(), ((PigEntity)(Object)this).getWorld().getBiome(((PigEntity)(Object)this).getBlockPos()), null, ((PigEntity)(Object)this).getWorld().getMoonSize());
-        }
-        isMuddy = nbt.getBoolean(MoreMobVariants.MUDDY_NBT_KEY);
-        muddyTimeLeft = nbt.getInt(MoreMobVariants.MUDDY_TIMEOUT_NBT_KEY);
+    public int moremobvariants$getMuddyTimeLeft() {
+        return this.muddyTimeLeft;
+    }
+
+    @Override
+    public void moremobvariants$setMuddy(boolean muddy, int timeLeft) {
+        this.isMuddy = muddy;
+        this.muddyTimeLeft = timeLeft;
+    }
+
+    @Override
+    public void moremobvariants$writeVariantData(ValueOutput output) {
+        VariantData.write(EntityTypes.PIG, (Pig) (Object) this, output);
+        output.putBoolean(MoreMobVariants.MUDDY_NBT_KEY, this.isMuddy);
+        output.putInt(MoreMobVariants.MUDDY_TIMEOUT_NBT_KEY, this.muddyTimeLeft);
+    }
+
+    @Override
+    public void moremobvariants$readVariantData(ValueInput input) {
+        VariantData.read(EntityTypes.PIG, (Pig) (Object) this, input);
+        this.isMuddy = input.getBooleanOr(MoreMobVariants.MUDDY_NBT_KEY, false);
+        this.muddyTimeLeft = input.getIntOr(MoreMobVariants.MUDDY_TIMEOUT_NBT_KEY, -1);
 
         // Update all players in the event that this is from modifying entity data with a command
-        // This should be fine since the packet is so small anyways
-        MinecraftServer server = ((Entity)(Object)this).getServer();
-        if (server != null) {
-            server.getPlayerManager().getPlayerList().forEach((player) -> {
-                ServerPlayNetworking.send(player, new ServerRespondVariantPayload(((Entity)(Object)this).getId(), variant.getIdentifier().toString(), isMuddy, muddyTimeLeft, ""));
-            });
-        }
+        VariantData.broadcast((Pig) (Object) this);
     }
 
     @Override
-    protected void onInitialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason, @Nullable EntityData entityData, CallbackInfoReturnable<EntityData> ci) {
-        variant = Variants.getRandomVariant(EntityType.PIG, ((PigEntity)(Object)this).getRandom().nextLong(), world.getBiome(((PigEntity)(Object)this).getBlockPos()), null, world.getMoonSize());
+    public void moremobvariants$initVariant(ServerLevelAccessor level) {
+        Pig pig = (Pig) (Object) this;
+        this.moremobvariants$variantId = VariantData.randomVariant(EntityTypes.PIG, pig, level);
 
         // 2% chance of pig starting muddy if in swamp
-        if (world.getBiome(((PigEntity)(Object)this).getBlockPos()).isIn(BiomeTags.RUINED_PORTAL_SWAMP_HAS_STRUCTURE) && world.getRandom().nextDouble() < 0.02) {
-            isMuddy = true;
+        if (level.getBiome(pig.blockPosition()).is(BiomeTags.HAS_RUINED_PORTAL_SWAMP) && level.getRandom().nextDouble() < 0.02) {
+            this.isMuddy = true;
         }
     }
 
     @Override
-    protected void onTick(CallbackInfo ci) {
+    public void moremobvariants$tickVariant() {
         // Handle muddy pigs
         if (VariantSettings.getEnableMuddyPigs()) {
+            Pig pig = (Pig) (Object) this;
             int muddyPigTimeout = VariantSettings.getMuddyPigTimeout();
 
-            if (muddyTimeLeft == -1) {
-                if (((PigEntity)(Object)this).getWorld().getBlockState(((PigEntity)(Object)this).getBlockPos()).isIn(MoreMobVariants.PIG_MUD_BLOCKS) || ((PigEntity)(Object)this).getWorld().getBlockState(((PigEntity)(Object)this).getBlockPos().down()).isIn(MoreMobVariants.PIG_MUD_BLOCKS)) {
-                    isMuddy = true;
-                    if (muddyPigTimeout > 0 ) {
-                        muddyTimeLeft = 20 * muddyPigTimeout;
+            if (this.muddyTimeLeft == -1) {
+                if (pig.level().getBlockState(pig.blockPosition()).is(MoreMobVariants.PIG_MUD_BLOCKS) || pig.level().getBlockState(pig.blockPosition().below()).is(MoreMobVariants.PIG_MUD_BLOCKS)) {
+                    this.isMuddy = true;
+                    if (muddyPigTimeout > 0) {
+                        this.muddyTimeLeft = 20 * muddyPigTimeout;
                     }
-                } else if (((PigEntity)(Object)this).isTouchingWaterOrRain()) {
-                    isMuddy = false;
-                    muddyTimeLeft = -1;
+                } else if (pig.isInWaterOrRain()) {
+                    this.isMuddy = false;
+                    this.muddyTimeLeft = -1;
                 }
             }
 
-            if (muddyPigTimeout > 0 && muddyTimeLeft > 0) {
-                muddyTimeLeft--;
-                if (muddyTimeLeft == 0) {
-                    isMuddy = false;
-                    muddyTimeLeft = -1;
+            if (muddyPigTimeout > 0 && this.muddyTimeLeft > 0) {
+                this.muddyTimeLeft--;
+                if (this.muddyTimeLeft == 0) {
+                    this.isMuddy = false;
+                    this.muddyTimeLeft = -1;
                 }
             }
         }
     }
 
-    @Inject(
-            method = "createChild(Lnet/minecraft/server/world/ServerWorld;Lnet/minecraft/entity/passive/PassiveEntity;)Lnet/minecraft/entity/passive/PigEntity;",
-            at = @At("RETURN")
-    )
-    private void onCreateChild(ServerWorld world, PassiveEntity entity, CallbackInfoReturnable<PigEntity> ci) {
-        PigEntity child = ci.getReturnValue();
-
-        MobVariant variant = Variants.getChildVariant(EntityType.PIG, world, ((PigEntity)(Object)this), entity);
-
-        // Write variant to child's NBT
-        NbtCompound childNbt = new NbtCompound();
-        child.writeNbt(childNbt);
-        childNbt.putString(MoreMobVariants.NBT_KEY, variant.getIdentifier().toString());
-        child.readCustomDataFromNbt(childNbt);
+    @Inject(method = "getBreedOffspring(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/AgeableMob;)Lnet/minecraft/world/entity/animal/pig/Pig;", at = @At("RETURN"))
+    private void onCreateChild(ServerLevel level, AgeableMob partner, CallbackInfoReturnable<Pig> cir) {
+        Pig child = cir.getReturnValue();
+        if (child != null) {
+            VariantData.breed(EntityTypes.PIG, level, (Pig) (Object) this, partner, child);
+        }
     }
 }

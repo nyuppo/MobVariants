@@ -1,27 +1,27 @@
 package com.github.nyuppo.networking;
 
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-public record ServerRespondBasicVariantPayload(int entityId, String variantId) implements CustomPayload {
-    public static final Id<ServerRespondBasicVariantPayload> ID = new Id<>(MMVNetworkingConstants.SERVER_RESPOND_BASIC_VARIANT_ID);
-    public static final PacketCodec<PacketByteBuf, ServerRespondBasicVariantPayload> PACKET_CODEC = PacketCodec.of(ServerRespondBasicVariantPayload::write, ServerRespondBasicVariantPayload::read);
+public record ServerRespondBasicVariantPayload(int entityId, String variantId) implements CustomPacketPayload {
+    public static final Type<ServerRespondBasicVariantPayload> ID = new Type<>(MMVNetworkingConstants.SERVER_RESPOND_BASIC_VARIANT_ID);
+    public static final StreamCodec<FriendlyByteBuf, ServerRespondBasicVariantPayload> PACKET_CODEC = StreamCodec.ofMember(ServerRespondBasicVariantPayload::write, ServerRespondBasicVariantPayload::read);
 
-    private static ServerRespondBasicVariantPayload read(PacketByteBuf buf) {
+    private static ServerRespondBasicVariantPayload read(FriendlyByteBuf buf) {
         return new ServerRespondBasicVariantPayload(
                 buf.readInt(),
-                buf.readString()
+                buf.readUtf()
         );
     }
 
-    private void write(PacketByteBuf buf) {
+    private void write(FriendlyByteBuf buf) {
         buf.writeInt(entityId);
-        buf.writeString(variantId);
+        buf.writeUtf(variantId);
     }
 
     @Override
-    public Id<? extends CustomPayload> getId() {
+    public Type<? extends CustomPacketPayload> type() {
         return ID;
     }
 }
